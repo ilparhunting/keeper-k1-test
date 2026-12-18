@@ -16,7 +16,10 @@ Halaman ini tidak pernah meminta seed/private key.</p>
 <label>Network (harus sama dengan wallet di extension)</label>
 <select id="network"><option value="-3">testnet (-3)</option><option value="-239">mainnet (-239) — display only</option></select>
 
-<label>Jetton master (gasless-eligible, options.asset)</label>
+<label>Gasless asset master (options.asset, pembayar komisi)</label>
+<input id="gaslessAsset" value="0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe">
+
+<label>Jetton master yang ditransfer</label>
 <input id="jettonMaster" placeholder="0:... (raw) atau EQ.../UQ.../kQ...">
 
 <label>Jetton wallet address milik wallet uji (tujuan message; dari explorer/tonapi)</label>
@@ -99,12 +102,12 @@ const base = () => ({ validUntil: Math.floor(Date.now()/1000) + 600, network: $(
 $('btnK1').onclick = () => {
   const m = message($('excess').value);
   send('K1 gasless->excess', { ...base(), messages: [m],
-    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('jettonMaster').value).toRawString() } } } });
+    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('gaslessAsset').value).toRawString() } } } });
 };
 $('btnControl').onclick = () => {
   const m = message($('control').value);
   send('Kontrol gasless->biasa', { ...base(), messages: [m],
-    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('jettonMaster').value).toRawString() } } } });
+    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('gaslessAsset').value).toRawString() } } } });
 };
 $('btnExternal').onclick = () => {
   send('Kontrol external->excess', { ...base(), messages: [message($('excess').value)] });
