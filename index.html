@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>K1 Live Test — Keeper gasless excess filter</title>
+<style>body{font-family:system-ui;max-width:760px;margin:2rem auto;padding:0 1rem}label{display:block;margin:.6rem 0 .2rem;font-weight:600}input,select{width:100%;padding:.45rem;font-family:monospace}button{margin:.5rem .4rem .5rem 0;padding:.6rem 1rem;cursor:pointer}pre{background:#111;color:#0f0;padding:1rem;overflow:auto;white-space:pre-wrap}.warn{color:#b00;font-weight:700}</style>
+<script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+</head>
+<body>
+<h1>K1 Live Test — gasless excess filter</h1>
+<p class="warn">TESTNET SAJA untuk confirm. Di mainnet hanya amati sheet, JANGAN confirm.
+Halaman ini tidak pernah meminta seed/private key.</p>
+<div id="connect"></div>
+<p id="wallet">belum connect</p>
+
+<label>Network (harus sama dengan wallet di extension)</label>
+<select id="network"><option value="-3">testnet (-3)</option><option value="-239">mainnet (-239) — display only</option></select>
+
+<label>Jetton master (gasless-eligible, options.asset)</label>
+<input id="jettonMaster" placeholder="0:... (raw) atau EQ.../UQ.../kQ...">
+
+<label>Jetton wallet address milik wallet uji (tujuan message; dari explorer/tonapi)</label>
+<input id="jettonWallet" placeholder="0:... atau EQ...">
+
+<label>Excess address battery (recipient transfer K1)</label>
+<input id="excess" value="0:dfbd5be8497fdc0c9fcbdfc676864840ddf8ad6423d6d5657d9b0e8270d6c8ac">
+<small>Default = excess testnet dari https://testnet-battery.tonkeeper.com/config (18 Des 2026).
+Mainnet: 0:7ae5056c3fd9406f9bbbe7c7089cd4c40801d9075486cbedb7ce12df119eacf1 — verifikasi ulang sebelum uji.</small>
+
+<label>Control recipient (alamat biasa milik sendiri)</label>
+<input id="control" placeholder="alamat wallet uji kedua / alamat sendiri">
+
+<label>Jumlah jetton (unit terkecil, mis. USDT 6 desimal: 1000000 = 1 USDT)</label>
+<input id="jettonAmount" value="1000000">
+
+<label>TON terlampir per message (nanoton; JettonEncoder.jettonTransferAmount = 0.05 TON)</label>
+<input id="attached" value="50000000">
+
+<div>
+<button id="btnK1">1. K1: gasless → excess</button>
+<button id="btnControl">2. Kontrol: gasless → recipient biasa</button>
+<button id="btnExternal">3. Kontrol: external (standard) → excess</button>
+</div>
+<pre id="log"></pre>
+
+<script type="module">
+import { Address, beginCell } from 'https://esm.sh/@ton/core@0.59.0';
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent += m + '\n'; };
+const ui = new TON_CONNECT_UI.TonConnectUI({
+  manifestUrl: 'https://ilparhunting.github.io/keeper-k1-test/tonconnect-manifest.json',
+  buttonRootId: 'connect'
+});
+ui.onStatusChange(w => { $('wallet').textContent = w ? ('connect: ' + w.account.address + ' network ' + w.account.chain) : 'belum connect'; });
+
+// Jetton transfer body persis JettonEncoder.encodeTransferBody (tonkeeper-web @a9f6ac6):
+// op 0xf8a7ea5, query_id, amount, destination, response_destination,
+// custom_payload (maybe ref), forward_ton_amount=1, forward_payload (maybe ref)
+function jettonPayload(recipient, response) {
+  return beginCell()
+    .storeUint(0xf8a7ea5, 32)
+    .storeUint(0, 64)
+    .storeCoins(BigInt($('jettonAmount').value))
+    .storeAddress(Address.parse(recipient))
+    .storeAddress(Address.parse(response))
+    .storeMaybeRef(null)
+    .storeCoins(1n)
+    .storeMaybeRef(null)
+    .endCell().toBoc().toString('base64');
+}
+function message(recipient) {
+  const from = ui.wallet?.account.address;
+  return {
+    address: Address.parse($('jettonWallet').value).toRawString(),
+    amount: $('attached').value,
+    payload: jettonPayload(recipient, from) // response = pengirim
+  };
+}
+async function send(label, tx) {
+  log('--- ' + label + ' ---\n' + JSON.stringify(tx, null, 2));
+  try { const r = await ui.sendTransaction(tx); log('RESULT boc: ' + r.boc); }
+  catch (e) { log('ERROR/REJECT: ' + (e && e.message || e)); }
+}
+const base = () => ({ validUntil: Math.floor(Date.now()/1000) + 600, network: $('network').value });
+
+$('btnK1').onclick = () => {
+  const m = message($('excess').value);
+  send('K1 gasless->excess', { ...base(), messages: [m],
+    messagesVariants: { gasless: { messages: [m], options: { asset: $('jettonMaster').value } } } });
+};
+$('btnControl').onclick = () => {
+  const m = message($('control').value);
+  send('Kontrol gasless->biasa', { ...base(), messages: [m],
+    messagesVariants: { gasless: { messages: [m], options: { asset: $('jettonMaster').value } } } });
+};
+$('btnExternal').onclick = () => {
+  send('Kontrol external->excess', { ...base(), messages: [message($('excess').value)] });
+};
+</script>
+</body>
+</html>
