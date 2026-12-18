@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>K1 Live Test — Keeper gasless excess filter</title>
 <style>body{font-family:system-ui;max-width:760px;margin:2rem auto;padding:0 1rem}label{display:block;margin:.6rem 0 .2rem;font-weight:600}input,select{width:100%;padding:.45rem;font-family:monospace}button{margin:.5rem .4rem .5rem 0;padding:.6rem 1rem;cursor:pointer}pre{background:#111;color:#0f0;padding:1rem;overflow:auto;white-space:pre-wrap}.warn{color:#b00;font-weight:700}</style>
-<script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+<script src="https://unpkg.com/@tonconnect/ui@6.2.1/dist/tonconnect-ui.min.js"></script>
 </head>
 <body>
 <h1>K1 Live Test — gasless excess filter</h1>
@@ -47,10 +47,23 @@ Mainnet: 0:7ae5056c3fd9406f9bbbe7c7089cd4c40801d9075486cbedb7ce12df119eacf1 — 
 import { Address, beginCell } from 'https://esm.sh/@ton/core@0.59.0';
 const $ = id => document.getElementById(id);
 const log = m => { $('log').textContent += m + '\n'; };
+// SDK 6.2.1: validasi SendTransactionRequest menolak messagesVariants (extra properties)
+// dan alamat raw 0: (Wrong address format); builder RPC-nya juga MEMBUANG messagesVariants.
+// enableQaMode() mematikan validasi SDK (console.error saja), lalu patch builder di bawah
+// menyisipkan kembali messagesVariants ke payload RPC persis skema Keeper
+// (packages/core/src/entries/tonConnect.ts transactionRequestPayloadSchema).
+TON_CONNECT_UI.enableQaMode();
 const ui = new TON_CONNECT_UI.TonConnectUI({
   manifestUrl: 'https://ilparhunting.github.io/keeper-k1-test/tonconnect-manifest.json',
   buttonRootId: 'connect'
 });
+const _origBuild = ui.connector.buildMessagesRpcPayload.bind(ui.connector);
+ui.connector.buildMessagesRpcPayload = (req, from, network) => {
+  const rpc = _origBuild(req, from, network);
+  if (req.messagesVariants) rpc.messagesVariants = req.messagesVariants;
+  log('RPC payload: ' + JSON.stringify(rpc));
+  return rpc;
+};
 ui.onStatusChange(w => { $('wallet').textContent = w ? ('connect: ' + w.account.address + ' network ' + w.account.chain) : 'belum connect'; });
 
 // Jetton transfer body persis JettonEncoder.encodeTransferBody (tonkeeper-web @a9f6ac6):
@@ -71,7 +84,7 @@ function jettonPayload(recipient, response) {
 function message(recipient) {
   const from = ui.wallet?.account.address;
   return {
-    address: Address.parse($('jettonWallet').value).toRawString(),
+    address: Address.parse($('jettonWallet').value).toString({ bounceable: true, testOnly: $('network').value === '-3' }),
     amount: $('attached').value,
     payload: jettonPayload(recipient, from) // response = pengirim
   };
@@ -86,12 +99,12 @@ const base = () => ({ validUntil: Math.floor(Date.now()/1000) + 600, network: $(
 $('btnK1').onclick = () => {
   const m = message($('excess').value);
   send('K1 gasless->excess', { ...base(), messages: [m],
-    messagesVariants: { gasless: { messages: [m], options: { asset: $('jettonMaster').value } } } });
+    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('jettonMaster').value).toRawString() } } } });
 };
 $('btnControl').onclick = () => {
   const m = message($('control').value);
   send('Kontrol gasless->biasa', { ...base(), messages: [m],
-    messagesVariants: { gasless: { messages: [m], options: { asset: $('jettonMaster').value } } } });
+    messagesVariants: { gasless: { messages: [m], options: { asset: Address.parse($('jettonMaster').value).toRawString() } } } });
 };
 $('btnExternal').onclick = () => {
   send('Kontrol external->excess', { ...base(), messages: [message($('excess').value)] });
